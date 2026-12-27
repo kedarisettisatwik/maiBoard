@@ -1,0 +1,145 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // A person is their verified email. A team's id is its manager's uid.
+    function ok() { return request.auth != null && request.auth.token.email_verified == true; }
+    function me() { return request.auth.token.email; }
+    function myTeam() { return get(/databases/$(database)/documents/members/$(me())).data.team; }
+    function mgr(t) { return ok() && request.auth.uid == t; }
+    function inTeam(t) { return ok() && (request.auth.uid == t || myTeam() == t); }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // The document id is the email, so one person can only ever be in one team.
+    match /members/{email} {
+      allow read: if ok() && (email == me() || resource.data.team == request.auth.uid || resource.data.team == myTeam());
+      allow create: if ok() && request.resource.data.team == request.auth.uid
+        && request.resource.data.email == email && email == email.lower()
+        && exists(/databases/$(database)/documents/teams/$(request.auth.uid));
+      allow update: if ok() && request.resource.data.team == resource.data.team
+        && request.resource.data.email == resource.data.email
+        && (resource.data.team == request.auth.uid || (email == me() && changed().hasOnly(['joined'])));
+      allow delete: if ok() && (resource.data.team == request.auth.uid || email == me());
+    }
+
+    match /teams/{t} {
+      allow get: if inTeam(t);
+      allow create: if mgr(t) && request.resource.data.owner == me()
+        && !exists(/databases/$(database)/documents/members/$(me()));
+      allow update: if mgr(t) && request.resource.data.owner == resource.data.owner;
+
+      // open: the whole team sees it. shared: a member lets the manager look. own: people see only their own rows.
+      function sees(d) { return d.open == true || d.owner == me() || (d.shared == true && request.auth.uid == t); }
+      function mayOwn(d) { return d.owner == me() && (d.open == false || request.auth.uid == t); }
+
+      match /tabs/{id} {
+        allow read: if inTeam(t) && sees(resource.data);
+        allow create: if inTeam(t) && mayOwn(request.resource.data);
+        allow update: if inTeam(t) && resource.data.owner == me() && mayOwn(request.resource.data);
+        allow delete: if inTeam(t) && resource.data.owner == me();
+      }
+
+      match /tables/{tb} {
+        allow read: if inTeam(t) && sees(resource.data);
+        allow create: if inTeam(t) && mayOwn(request.resource.data);
+        allow update: if inTeam(t) && resource.data.owner == me() && mayOwn(request.resource.data);
+        allow delete: if inTeam(t) && resource.data.owner == me();
+
+        function table() { return get(/databases/$(database)/documents/teams/$(t)/tables/$(tb)).data; }
+        function seesRow(d) {
+          return sees(table()) && (table().own == false || table().owner == me() || request.auth.uid == t || d.by == me());
+        }
+        function writesRow(d) {
+          return table().owner == me() || (table().open == true && (request.auth.uid == t || d.by == me()));
+        }
+        // Every edit adds exactly one signed entry to the history and leaves the old ones alone.
+        function logged() {
+          return request.resource.data.log.size() == resource.data.log.size() + 1
+            && request.resource.data.log[resource.data.log.size()].by == me()
+            && (resource.data.log.size() == 0 || request.resource.data.log[0:resource.data.log.size()] == resource.data.log);
+        }
+
+        match /rows/{r} {
+          allow read: if inTeam(t) && seesRow(resource.data);
+          allow create: if inTeam(t) && writesRow(request.resource.data) && request.resource.data.log.size() == 0
+            && request.resource.data.made_by == me() && request.resource.data.cc == 0;
+          allow update: if inTeam(t) && (
+            (writesRow(resource.data) && writesRow(request.resource.data) && logged()
+              && changed().hasOnly(['c', 'by', 'del', 'log']))
+            || (seesRow(resource.data) && changed().hasOnly(['cc']) && request.resource.data.cc == resource.data.cc + 1));
+          allow delete: if inTeam(t) && table().owner == me();
+
+          match /comments/{c} {
+            function row() { return get(/databases/$(database)/documents/teams/$(t)/tables/$(tb)/rows/$(r)).data; }
+            allow read: if inTeam(t) && seesRow(row());
+            allow create: if inTeam(t) && seesRow(row()) && request.resource.data.by == me()
+              && request.resource.data.text.size() <= 2000;
+            allow delete: if inTeam(t) && (resource.data.by == me() || table().owner == me());
+          }
+        }
+      }
+
+      match /targets/{id} {
+        allow read: if inTeam(t) && (request.auth.uid == t || resource.data.who == me());
+        allow create, delete: if mgr(t);
+        allow update: if mgr(t) || (inTeam(t) && resource.data.who == me() && changed().hasOnly(['done']));
+      }
+
+      match /events/{id} {
+        allow read: if inTeam(t) && (request.auth.uid == t || resource.data.by == me() || resource.data.kind == 'leave'
+          || '*' in resource.data.who || me() in resource.data.who);
+        allow create: if inTeam(t) && request.resource.data.by == me();
+        allow update: if inTeam(t) && (request.auth.uid == t || resource.data.by == me())
+          && request.resource.data.by == resource.data.by;
+        allow delete: if inTeam(t) && (request.auth.uid == t || resource.data.by == me());
+      }
+
+      match /tasks/{id} {
+        function mine(d) { return d.by == me() && (request.auth.uid == t || d.who == [me()]); }
+        allow read: if inTeam(t) && (request.auth.uid == t || resource.data.by == me()
+          || '*' in resource.data.who || me() in resource.data.who);
+        allow create: if inTeam(t) && mine(request.resource.data);
+        allow update: if inTeam(t) && mine(resource.data) && mine(request.resource.data);
+        allow delete: if inTeam(t) && mine(resource.data);
+      }
+      match /done/{id} {
+        allow read: if inTeam(t) && (request.auth.uid == t || resource.data.by == me());
+        allow create: if inTeam(t) && request.resource.data.by == me()
+          && id == request.resource.data.task + '_' + me() + '_' + request.resource.data.period;
+        allow delete: if inTeam(t) && resource.data.by == me();
+      }
+
+      match /forms/{id} {
+        allow read: if inTeam(t) && (request.auth.uid == t || '*' in resource.data.who || me() in resource.data.who);
+        allow write: if mgr(t);
+      }
+      // Quiz answers live apart from the form, so nobody can read them before answering.
+      match /keys/{f} {
+        function form() { return get(/databases/$(database)/documents/teams/$(t)/forms/$(f)).data; }
+        allow read: if inTeam(t) && (request.auth.uid == t || (form().reveal == true && form().repeat == 'once'
+          && exists(/databases/$(database)/documents/teams/$(t)/responses/$(f + '_' + me() + '_once'))));
+        allow write: if mgr(t);
+      }
+      match /responses/{id} {
+        function formOf(d) { return get(/databases/$(database)/documents/teams/$(t)/forms/$(d.form)).data; }
+        allow read: if inTeam(t) && (request.auth.uid == t || resource.data.by == me());
+        allow create: if inTeam(t) && request.resource.data.by == me()
+          && id == request.resource.data.form + '_' + me() + '_' + request.resource.data.period
+          && formOf(request.resource.data).open == true
+          && ('*' in formOf(request.resource.data).who || me() in formOf(request.resource.data).who);
+        allow delete: if mgr(t);
+      }
+
+      match /reports/{id} {
+        allow read: if inTeam(t) && (request.auth.uid == t || resource.data.by == me());
+        allow create, update: if inTeam(t) && request.resource.data.by == me()
+          && id == me() + '_' + request.resource.data.week;
+      }
+
+      match /alerts/{id} {
+        allow read, delete: if inTeam(t) && resource.data.to == me();
+        allow update: if inTeam(t) && resource.data.to == me() && changed().hasOnly(['read']);
+        allow create: if inTeam(t) && request.resource.data.by == me() && request.resource.data.text.size() <= 300;
+      }
+    }
+  }
+}
