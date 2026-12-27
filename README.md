@@ -37,5 +37,6 @@ npm run deploy          # builds and publishes to GitHub Pages
 
 ## Known limits
 
+- Emails are not confirmed at sign-up. Whoever first creates an account with an invited email gets that person's access, so invite people and have them sign up soon after. `firestore.rules` says how to require confirmation again.
 - No server: people get alerts inside MaiBoard, and on the desktop while it is open in a browser tab. It sends no email or phone alerts.
 - Changing someone's email means removing them and adding the new address.

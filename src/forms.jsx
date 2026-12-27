@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { alertOp, readKey, useS, useWatch, write } from './store.js';
 import { REPEATS, fmt, isFor, isRight, marked, plural, score, span, add, stamp, today, uid } from './lib.js';
 import { RepeatFields, dueText, useTurns, waiting } from './work.jsx';
-import { Btn, Check, Chip, Dialog, Empty, Field, Loading, People, Seg, ask, toast } from './ui.jsx';
+import { Btn, Check, Chip, Dialog, Empty, Field, Loading, People, Seg, ask, cheer, toast } from './ui.jsx';
 
 const Q = { choice: 'Pick one', multi: 'Pick several', short: 'Short answer', long: 'Long answer', rating: 'Rating, 1 to 5' };
 const ptext = (f, p) => (f.repeat === 'weekly' ? span(p, add(p, 6)) : p.length === 10 ? fmt(p, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : p.length === 7 ? fmt(p + '-01', { month: 'long', year: 'numeric' }) : 'One time');
@@ -15,7 +15,7 @@ export function Forms({ id }) {
   return <section class="stack"><div class="head"><div><h1>Forms</h1><p class="muted">{S.mgr ? 'Quizzes and feedback, one time or repeating' : 'From your manager'}</p></div>{S.mgr && <Btn go class="push" icon="plus" onClick={() => setEdit({})}>New form</Btn>}</div>
     {!list.length ? <Empty title="No forms yet">{S.mgr ? 'Make a quiz or ask for feedback. People see it on their home page and under the bell.' : 'When your manager sends a form, it appears here and under the bell.'}</Empty>
       : <ul class="list">{list.map(f => { const got = f.marks.length, need = f.people.filter(p => !p.mgr).length; return <li key={f.id}><span class="gap" /><div><a class="lnk" href={`#/forms/${f.id}`}>{f.title}</a><div class="det"><span>{f.kind === 'quiz' ? 'Quiz' : 'Feedback'}, {plural(f.questions.length, 'question')}</span><span>{REPEATS[f.repeat].split(',')[0]}</span><span>{!f.open ? 'Closed' : f.turn ? dueText(f) : 'Not due now'}</span></div></div>
-        {S.mgr ? <span class="num">{got} of {need} answered</span> : waiting(f, S.me) ? <a class="btn go" href={`#/forms/${f.id}`}>{f.kind === 'quiz' ? 'Take quiz' : 'Answer'}</a> : <Chip c={f.turn ? 'green' : 'grey'}>{f.turn ? 'Answered' : 'Not due now'}</Chip>}</li>; })}</ul>}
+        {S.mgr ? <span class="num">{got} of {need} answered</span> : waiting(f, S.me) ? <a class="btn go" href={`#/forms/${f.id}`}>{f.kind === 'quiz' ? 'Take quiz' : 'Answer'}</a> : <Chip c="grey">{f.turn ? 'Answered' : 'Not due now'}</Chip>}</li>; })}</ul>}
     {edit && <Builder x={edit} onClose={() => setEdit(null)} />}</section>;
 }
 
@@ -56,8 +56,8 @@ const said = (q, v) => (q.type === 'choice' ? q.options.find(o => o.id === v)?.l
 function Answer({ f }) {
   const S = useS(), [a, setA] = useState({}), [busy, setBusy] = useState(false), mine = f.marks.find(m => m.by === S.me), show = f.kind === 'quiz' && f.reveal && !!mine;
   const put = (q, v) => setA({ ...a, [q.id]: v });
-  const send = async e => { e.preventDefault(); const miss = f.questions.find(q => q.req && !(Array.isArray(a[q.id]) ? a[q.id].length : String(a[q.id] ?? '').trim())); if (miss) return toast(`Please answer “${miss.q}”`);
-    setBusy(true); if (await write(['set', `${S.path}/responses/${f.id}_${S.me}_${f.turn.period}`, { form: f.id, by: S.me, period: f.turn.period, a, at: Date.now() }])) toast('Your answers were sent'); setBusy(false); };
+  const send = async e => { e.preventDefault(); const at = { currentTarget: e.submitter || e.currentTarget }, miss = f.questions.find(q => q.req && !(Array.isArray(a[q.id]) ? a[q.id].length : String(a[q.id] ?? '').trim())); if (miss) return toast(`Please answer “${miss.q}”`);
+    setBusy(true); cheer(at); if (await write(['set', `${S.path}/responses/${f.id}_${S.me}_${f.turn.period}`, { form: f.id, by: S.me, period: f.turn.period, a, at: Date.now() }])) toast('Your answers were sent'); setBusy(false); };
   return <section class="narrow stack"><a class="lnk" href="#/forms">All forms</a><div><h1>{f.title}</h1><p class="muted">{f.turn ? dueText(f) : 'Not due now'}{f.repeat !== 'once' && f.turn && `, ${ptext(f, f.turn.period)}`}</p></div>{f.about && <p class="pre">{f.about}</p>}
     {mine ? <>{show ? <Marked f={f} a={mine.a} /> : <><p class="good">You answered on {stamp(mine.at)}.</p>{f.questions.map(q => <div class="card"><h3>{q.q}</h3><p class="pre">{said(q, mine.a[q.id]) || 'No answer'}</p></div>)}</>}</>
       : !f.turn ? <p>This form opens again on its next date.</p>
@@ -73,7 +73,7 @@ function Marked({ f, a }) {
   const S = useS(), [k, setK] = useState(null); useEffect(() => { readKey(S, f.id).then(k => setK(k || false)); }, [f.id]);
   if (k === false) return <p class="good">Your answers were sent. Your score could not load, so reload the page to see it.</p>;
   if (!k) return <Loading />; const s = score(f, k, a);
-  return <><p class="good">You got {s.right} of {s.of} right.</p>{f.questions.map(q => { const m = marked(q, k), ok = m && isRight(q, k, a[q.id]); return <div class="card"><div class="row"><h3>{q.q}</h3>{m && <span class="push"><Chip c={ok ? 'green' : 'red'}>{ok ? 'Right' : 'Not right'}</Chip></span>}</div><p class="pre">{said(q, a[q.id]) || 'No answer'}</p>{m && !ok && <p class="sm">Right answer: {said(q, k[q.id])}</p>}</div>; })}</>;
+  return <><p class="good">You got {s.right} of {s.of} right.</p>{f.questions.map(q => { const m = marked(q, k), ok = m && isRight(q, k, a[q.id]); return <div class="card"><div class="row"><h3>{q.q}</h3>{m && <span class="push"><Chip c="grey">{ok ? 'Right' : 'Not right'}</Chip></span>}</div><p class="pre">{said(q, a[q.id]) || 'No answer'}</p>{m && !ok && <p class="sm">Right answer: {said(q, k[q.id])}</p>}</div>; })}</>;
 }
 
 function Results({ f, onEdit, edit, close }) {
@@ -89,7 +89,7 @@ function Results({ f, onEdit, edit, close }) {
     {miss.length > 0 && p === f.turn?.period && f.open && <div class="notice"><span>Waiting for {miss.map(m => m.name).join(', ')}</span><Btn onClick={remind}>Send reminder</Btn></div>}
     {!rs.length ? <Empty title="No responses yet">They appear here as soon as someone answers.</Empty> : <div class="cols"><section class="stack"><h2>By question</h2>{f.questions.map(q => <Tally q={q} rs={rs} k={quiz ? key[q.id] : null} name={S.name} />)}</section>
       <section class="stack"><h2>By person</h2><div class="card flush"><ul class="list in-card">{rs.map(r => <li><span class="gap" /><div><button class="lnk" onClick={() => setOne(r)}>{S.name(r.by)}</button><div class="det"><span>{stamp(r.at)}</span></div></div>{quiz && <b class="num">{score(f, key, r.a).right} of {score(f, key, r.a).of}</b>}</li>)}</ul></div></section></div>}
-    {one && <Dialog title={S.name(one.by)} onClose={() => setOne(null)}>{f.questions.map(q => { const m = quiz && marked(q, key), ok = m && isRight(q, key, one.a[q.id]); return <div class="stack tightly"><div class="row"><h3>{q.q}</h3>{m && <span class="push"><Chip c={ok ? 'green' : 'red'}>{ok ? 'Right' : 'Not right'}</Chip></span>}</div><p class="pre">{said(q, one.a[q.id]) || 'No answer'}</p></div>; })}</Dialog>}
+    {one && <Dialog title={S.name(one.by)} onClose={() => setOne(null)}>{f.questions.map(q => { const m = quiz && marked(q, key), ok = m && isRight(q, key, one.a[q.id]); return <div class="stack tightly"><div class="row"><h3>{q.q}</h3>{m && <span class="push"><Chip c="grey">{ok ? 'Right' : 'Not right'}</Chip></span>}</div><p class="pre">{said(q, one.a[q.id]) || 'No answer'}</p></div>; })}</Dialog>}
     {edit && <Builder x={edit} onClose={close} />}</section>;
 }
 function Tally({ q, rs, k, name }) {

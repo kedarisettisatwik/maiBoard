@@ -5,8 +5,8 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from './firebase.js';
 import { Session, setOnFail, signOutClean, useUnion, useWatch, write } from './store.js';
 import { isFor, stamp, today } from './lib.js';
-import { Gate, Login, NewTeam, Verify } from './auth.jsx';
-import { Btn, Dialog, Empty, Ic, Loading, Menu, Overlays, toast } from './ui.jsx';
+import { Gate, Login, NewTeam } from './auth.jsx';
+import { Avatar, Btn, Dialog, Empty, Ic, Loading, Menu, Overlays, toast } from './ui.jsx';
 import { NewTab, TabPage } from './tab.jsx';
 import { RowDialog } from './table.jsx';
 import { Home, Targets, Tasks, dueText, useTurns, waiting } from './work.jsx';
@@ -29,11 +29,10 @@ function useDoc(path) {
   return s.path === path ? s : {};
 }
 function App() {
-  const [user, setUser] = useState(undefined), [, bump] = useState(0);
-  useEffect(() => onAuthStateChanged(auth, u => { setUser(u); bump(n => n + 1); }), []);
+  const [user, setUser] = useState(undefined);
+  useEffect(() => onAuthStateChanged(auth, setUser), []);
   if (user === undefined) return <Wait />;
   if (!user) return <Login />;
-  if (!user.emailVerified) return <Verify user={user} onDone={() => bump(n => n + 1)} />;
   return <Boot key={user.uid} user={user} />;
 }
 function Wait() {
@@ -61,14 +60,14 @@ function Shell({ user, team, mgr = false }) {
   const people = [{ email: team.owner, name: team.ownerName, mgr: true }, ...members.sort((a, b) => a.name.localeCompare(b.name))];
   const at = t => { const i = team.order.indexOf(t.id); return i < 0 ? 1e6 : i; }, sorted = [...tabs].sort((a, b) => b.open - a.open || at(a) - at(b) || a.n - b.n);
   const S = { path, uid: user.uid, me, mgr, team, people, tabs: sorted, tables: [...tables].sort((a, b) => a.name.localeCompare(b.name)), name: e => people.find(p => p.email === e)?.name || e, openRow: (t, id) => setRow({ t, id }) };
-  const links = [...BUILTIN.filter(([k]) => !team.hide.includes(k)).map(([k, l]) => [k, l]), null, ...sorted.map(t => ['t/' + t.id, t.name, !t.open]), ...(mgr ? [null, ['team', 'Team']] : [])];
+  const links = [...BUILTIN.filter(([k]) => !team.hide.includes(k)).map(([k, l]) => [k, l, k]), null, ...sorted.map(t => ['t/' + t.id, t.name, t.open ? 'table' : 'lock']), ...(mgr ? [null, ['team', 'Team', 'team']] : [])];
   const menu = links.filter((l, i) => l || (links[i - 1] && links[i + 1]));
   const here = route.page === 't' ? 't/' + route.id : route.page, tab = route.page === 't' && sorted.find(t => t.id === route.id), rt = row && S.tables.find(t => t.id === row.t);
   const Page = { home: Home, calendar: Calendar, targets: Targets, tasks: Tasks, report: Report, team: mgr ? Team : null }[route.page];
   return <Session.Provider value={S}><div class={`shell ${team.nav === 'side' ? 'side' : 'topbar'}`}>
-    <header class="top"><a class="brand" href="#/home">MaiBoard</a><nav class="tabs" aria-label="Tabs">{menu.map(l => (l ? <a href={`#/${l[0]}`} aria-current={l[0] === here ? 'page' : undefined}><span>{l[1]}</span>{l[2] && <Ic n="lock" />}</a> : <i />))}<button type="button" class="newtab" onClick={() => setMake(true)}><Ic n="plus" />New tab</button></nav>
-      <div class="me"><Bells S={S} /><Menu text={S.name(me).split(' ')[0]} icon="" label="Your account" items={[['Log out', signOutClean]]} /></div></header>
-    <main>{tab ? <TabPage key={tab.id} tab={tab} /> : route.page === 'forms' ? <Forms id={route.id} /> : Page ? <Page /> : <Empty title="This tab is not here" action={<a class="btn" href="#/home">Go to home</a>}>It was deleted, or it is not shared with you.</Empty>}</main></div>
+    <header class="top"><a class="brand" href="#/home">MaiBoard</a><nav class="tabs" aria-label="Tabs">{menu.map(l => (l ? <a href={`#/${l[0]}`} aria-current={l[0] === here ? 'page' : undefined}><Ic n={l[2]} /><span>{l[1]}</span></a> : <i />))}<button type="button" class="newtab" onClick={() => setMake(true)}><Ic n="plus" />New tab</button></nav>
+      <div class="me"><Bells S={S} /><Menu label="Your account" cls="btn bare" items={[['Log out', signOutClean]]}><Avatar name={S.name(me)} />{S.name(me).split(' ')[0]}</Menu></div></header>
+    <main key={here} class="page">{tab ? <TabPage key={tab.id} tab={tab} /> : route.page === 'forms' ? <Forms id={route.id} /> : Page ? <Page /> : <Empty title="This tab is not here" action={<a class="btn" href="#/home">Go to home</a>}>It was deleted, or it is not shared with you.</Empty>}</main></div>
     {row && (rt ? <RowDialog key={row.id} t={rt} id={row.id} onClose={() => { setRow(null); if (route.row) history.replaceState(null, '', location.hash.split('?')[0]); }} /> : <Dialog title="Row not found" onClose={() => setRow(null)}><p>Its table was deleted, or it is not shared with you.</p></Dialog>)}
     {make && <NewTab onClose={() => setMake(false)} />}</Session.Provider>;
 }
@@ -82,7 +81,7 @@ function Bells({ S }) {
   useEffect(() => { if (!items) return; if (told.current && perm === 'granted') items.filter(i => !told.current.has(i.id)).forEach(i => { try { const n = new Notification('MaiBoard', { body: i.text, tag: i.id }); n.onclick = () => { focus(); location.hash = i.link; n.close(); }; } catch { /* phones allow this only from a service worker */ } }); told.current = new Set(items.map(i => i.id)); }, [ids]);
   const go = i => { if (i.alert) write(['update', `${S.path}/alerts/${i.alert.id}`, { read: true }]); setOpen(false); location.hash = i.link; };
   const n = items?.length || 0;
-  return <><button type="button" class="btn bare icon bell" aria-label={n ? `Notifications, ${n} waiting` : 'Notifications'} onClick={() => setOpen(true)}><Ic n="bell" />{n > 0 && <span class="count num">{n > 9 ? '9+' : n}</span>}</button>
+  return <><button type="button" class="btn bare icon bell" aria-label={n ? `Notifications, ${n} waiting` : 'Notifications'} onClick={() => setOpen(true)}><Ic n="bell" key={n} />{n > 0 && <span class="count num" key={'c' + n}>{n > 9 ? '9+' : n}</span>}</button>
     {open && <Dialog title="Notifications" onClose={() => setOpen(false)}>{!n ? <p class="muted">You are up to date.</p> : <ul class="list">{items.map(i => <li key={i.id}><span class="gap" /><div><button class="lnk" onClick={() => go(i)}>{i.text}</button><div class="det"><span>{i.sub}</span></div></div></li>)}</ul>}
       {alerts?.some(a => !a.read) && <div><Btn onClick={() => write(...alerts.filter(a => !a.read).slice(0, 400).map(a => ['update', `${S.path}/alerts/${a.id}`, { read: true }]))}>Mark messages as read</Btn></div>}
       {can && perm === 'default' && <div class="notice"><span>Get a desktop alert while MaiBoard is open in a browser tab</span><Btn onClick={() => Notification.requestPermission().then(setPerm)}>Turn on</Btn></div>}</Dialog>}</>;

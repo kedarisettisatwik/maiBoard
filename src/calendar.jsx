@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { forMe, useRows, useS, useUnion, write } from './store.js';
 import { add, day, diff, dues, eventsIn, falls, finished, fmt, isFor, monday, plural, span, titleOf, today, uid } from './lib.js';
-import { Btn, Check, Dialog, Field, Loading, People, Seg, Swatches, ask, toast } from './ui.jsx';
+import { Avatar, Btn, Check, Dialog, Field, Loading, People, Seg, Swatches, ask, toast } from './ui.jsx';
 
 export const useEvents = () => { const S = useS(), p = `${S.path}/events`;
   return useUnion(S.mgr ? [[p]] : [...forMe(S, 'events'), [p, ['by', '==', S.me]], [p, ['kind', '==', 'leave']]]); };
@@ -19,9 +19,9 @@ export function Calendar({ compact }) {
     ...(on('task') ? [...(tasks || []).map(x => [x, '#/tasks']), ...(forms || []).filter(f => f.open).map(x => [x, `#/forms/${x.id}`])].filter(([x]) => isFor(x, p.email) && !(p.mgr && x.questions)).flatMap(([x, href]) => days.filter(d => falls(x, d)).map(d => ({ a: d, b: d, k: 'task', text: x.title, go: () => { location.hash = href; } }))) : []),
   ].sort((x, y) => x.a.localeCompare(y.a) || diff(y.a, y.b) - diff(x.a, x.b) || (x.time || '').localeCompare(y.time || ''));
   const row = p => { const ends = []; const laid = items(p).map(i => { const a = i.a < at ? at : i.a, b = i.b > to ? to : i.b; let l = ends.findIndex(e => e < a); if (l < 0) l = ends.length; ends[l] = b; return { ...i, l, s: diff(at, a) + 1, w: diff(a, b) + 1 }; });
-    return <div class="cal-r" style={{ '--lanes': Math.max(1, ends.length) }}><div class="cal-p">{p.name}</div><div class="cal-t">{days.map((d, i) => <button type="button" class={`cal-d ${[0, 6].includes(day(d).getDay()) ? 'off' : ''} ${d === t0 ? 'now' : ''}`} style={{ gridColumn: i + 1 }} aria-label={`Add for ${p.name} on ${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}`} onClick={() => (S.mgr || p.email === S.me ? setEdit(blank(d, [p.email])) : toast('You can add meetings and leave in your own row'))} />)}
+    return <div class="cal-r" style={{ '--lanes': Math.max(1, ends.length) }}><div class="cal-p"><Avatar name={p.name} /><span>{p.name}</span></div><div class="cal-t">{days.map((d, i) => <button type="button" class={`cal-d ${[0, 6].includes(day(d).getDay()) ? 'off' : ''} ${d === t0 ? 'now' : ''}`} style={{ gridColumn: i + 1 }} aria-label={`Add for ${p.name} on ${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}`} onClick={() => (S.mgr || p.email === S.me ? setEdit(blank(d, [p.email])) : toast('You can add meetings and leave in your own row'))} />)}
       {laid.map(i => <button type="button" class={`ev ${i.k}`} data-c={i.c || ''} style={{ gridColumn: `${i.s} / span ${i.w}`, gridRow: i.l + 1 }} title={`${i.time ? i.time + ' ' : ''}${i.text}`} onClick={i.go}>{i.time && <span class="num">{i.time} </span>}{i.text}</button>)}</div></div>; };
-  const blank = (d, who) => ({ kind: 'meeting', title: '', date: d, end: '', start: '10:00', endT: '10:30', who, color: 'blue', repeat: 'once', until: '', notes: '', by: S.me });
+  const blank = (d, who) => ({ kind: 'meeting', title: '', date: d, end: '', start: '10:00', endT: '10:30', who, color: 'grey', repeat: 'once', until: '', notes: '', by: S.me });
   return <section class="stack"><div class="head">{compact ? <h2>{span(at, to)}</h2> : <div><h1>{span(at, to)}</h1><p class="muted">{plural(evs.filter(e => e.kind === 'meeting').length, 'meeting')}, {plural(new Set(evs.filter(e => e.kind === 'leave').flatMap(e => e.who)).size, 'person', 'people')} on leave</p></div>}
       <div class="row push">{!compact && <Seg label="Range" value={weeks} onPick={setWeeks} options={[[1, '1 week'], [2, '2 weeks'], [4, '4 weeks']]} />}<WeekNav at={at} set={setAt} /><Btn go={!compact} icon="plus" onClick={() => setEdit(blank(at <= t0 && t0 <= to ? t0 : at, [S.me]))}>Add</Btn></div></div>
     {!compact && <div class="row wideg">{SHOW.map(([k, l]) => <Check checked={on(k)} onChange={v => setOff(v ? off.filter(x => x !== k) : [...off, k])}>{l}</Check>)}</div>}

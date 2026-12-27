@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { addRow, addRowsOps, comment, editOp, editRow, giveRow, trashRow, useRows, useS, useWatch, write, writeAll } from './store.js';
 import { C, COLORS, TYPES, col3, fmt, isDate, label, mkOpt, opt, overdue, parse, parseTSV, plural, shown, sortRows, stamp, titleCols, titleOf, toTSV, today } from './lib.js';
-import { Btn, Check, Chip, Dialog, Empty, Field, Ic, Loading, Menu, Seg, copy, toast } from './ui.jsx';
+import { Btn, Check, Chip, Dialog, Empty, Field, Hue, Ic, Loading, Menu, Seg, copy, toast } from './ui.jsx';
 
 const WIDTH = { text: 190, long: 280, select: 150, date: 140, number: 110, check: 100, link: 230 };
 export const canEdit = (S, t, r) => t.owner === S.me || (t.open && (S.mgr || r.by === S.me));
@@ -118,9 +118,9 @@ export function Fields({ t, rows, focus, onClose }) {
     {d.cols.map((c, i) => <div class="fe" id={'f-' + c.id} key={c.id}><div class="line"><input class="in" aria-label="Field name" value={c.name} onInput={e => { const v = e.currentTarget.value; col(i, c => { c.name = v; }); }} />
       <select class="in" aria-label={`Type of ${c.name}`} value={c.type} onChange={e => { const v = e.currentTarget.value; col(i, c => { c.type = v; }); }}>{Object.entries(TYPES).map(([k, v]) => <option value={k}>{v}</option>)}</select>
       <div class="row tight"><Btn bare icon="up" label={`Move ${c.name} up`} disabled={!i} onClick={() => up(y => { y.cols.splice(i - 1, 0, ...y.cols.splice(i, 1)); })} /><Btn bare icon="down" label={`Move ${c.name} down`} disabled={i === d.cols.length - 1} onClick={() => up(y => { y.cols.splice(i + 1, 0, ...y.cols.splice(i, 1)); })} /><Btn bare icon="trash" label={`Delete ${c.name}`} disabled={d.cols.length < 2} onClick={() => up(y => { y.cols.splice(i, 1); })} /></div></div>
-      {c.type === 'select' && <div class="opts">{c.options.map((o, j) => <div key={o.id}><Menu cls="sw" label={`Colour of ${o.label}`} items={COLORS.map(k => [k, () => col(i, c => { c.options[j].color = k; })])}><span data-c={o.color} class="dot" /></Menu><input class="in" aria-label="Option name" value={o.label} onInput={e => { const v = e.currentTarget.value; col(i, c => { c.options[j].label = v; }); }} />
+      {c.type === 'select' && <div class="opts">{c.options.map((o, j) => <div key={o.id}><Menu cls="sw" label={`Colour of ${o.label}`} items={COLORS.map(k => [<Hue c={k} />, () => col(i, c => { c.options[j].color = k; })])}><span data-c={o.color} class="dot" /></Menu><input class="in" aria-label="Option name" value={o.label} onInput={e => { const v = e.currentTarget.value; col(i, c => { c.options[j].label = v; }); }} />
         <Check checked={o.done} onChange={v => col(i, c => { c.options[j].done = v; })}>Finished</Check><Btn bare icon="x" label={`Delete option ${o.label}`} onClick={() => col(i, c => { c.options.splice(j, 1); })} /></div>)}
-        <div><span /><Btn onClick={() => col(i, c => { c.options.push(mkOpt('', COLORS.find(k => !c.options.some(o => o.color === k)) || 'grey')); })} icon="plus">Add option</Btn></div></div>}
+        <div><span /><Btn onClick={() => col(i, c => { c.options.push(mkOpt('', 'grey')); })} icon="plus">Add option</Btn></div></div>}
       <div class="row">{c.type === 'date' && <Check checked={c.due} onChange={v => col(i, c => { c.due = v; })}>This is a due date: show it on the calendar</Check>}<Check checked={c.rep} onChange={v => col(i, c => { c.rep = v; })}>Show in the weekly report</Check></div></div>)}
     <div class="row"><Btn icon="plus" onClick={() => up(y => { y.cols.push(C('New field')); })}>Add field</Btn></div>
     {sel.length > 0 && <div class="two"><Field label="Board columns come from"><select class="in" value={d.group} onChange={e => { const v = e.currentTarget.value; up(y => { y.group = v; }); }}>{sel.map(c => <option value={c.id}>{c.name}</option>)}</select></Field>

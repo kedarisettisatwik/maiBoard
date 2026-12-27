@@ -1,8 +1,10 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // A person is their verified email. A team's id is its manager's uid.
-    function ok() { return request.auth != null && request.auth.token.email_verified == true; }
+    // A person is the email they signed up with. A team's id is its manager's uid.
+    // Emails are not confirmed (owner's choice): the first account made with an invited email gets that person's access.
+    // To require confirmation again, add: && request.auth.token.email_verified == true
+    function ok() { return request.auth != null && request.auth.token.email != null; }
     function me() { return request.auth.token.email; }
     function myTeam() { return get(/databases/$(database)/documents/members/$(me())).data.team; }
     function mgr(t) { return ok() && request.auth.uid == t; }

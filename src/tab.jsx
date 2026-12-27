@@ -1,11 +1,11 @@
 import { useState } from 'preact/hooks';
 import { addRowsOps, dropTables, useRows, useS, write, writeAll } from './store.js';
-import { fromPaste, groups, plural, uid } from './lib.js';
+import { COLORS, col3, fromPaste, groups, plural, uid } from './lib.js';
 import { TEMPLATES, blankCols } from './templates.js';
 import { TableBlock } from './table.jsx';
 import { Targets, Tasks } from './work.jsx';
 import { Calendar } from './calendar.jsx';
-import { Btn, Check, Dialog, Empty, Field, Loading, Seg, ask, toast } from './ui.jsx';
+import { Btn, Check, Dialog, Empty, Field, Loading, Hue, Menu, Seg, ask, toast } from './ui.jsx';
 
 export const VIS = { team: ['Whole team', 'Everyone sees every row. People edit only their own rows.'], own: ['Own rows only', 'Each person sees only the rows they added. You see all of them.'], private: ['Only me', 'Nobody else can open this tab.'] };
 const visOf = t => (!t.open ? 'private' : t.own ? 'own' : 'team');
@@ -40,9 +40,9 @@ export function TabPage({ tab }) {
   return <><div class="head"><div><h1>{tab.name}</h1><p class="muted sm">{own ? (tab.shared ? 'Only you and your manager' : S.mgr || !tab.open ? vn : '') : tab.open ? (tab.own ? 'You see only your own rows' : 'Shared with the whole team') : `${S.name(tab.owner)} shared this with you`}</p></div>
     {own && <div class="row push"><Btn onClick={() => setDlg('settings')}>Tab settings</Btn>{design ? <><Btn icon="plus" onClick={() => setDlg({ new: true })}>Add block</Btn><Btn go onClick={() => setDesign(false)}>Finish editing</Btn></> : <Btn icon="edit" onClick={() => setDesign(true)}>Edit layout</Btn>}</div>}</div>
     {!tab.blocks.length && <Empty title="This tab is empty" action={own && <Btn go icon="plus" onClick={() => { setDesign(true); setDlg({ new: true }); }}>Add block</Btn>}>{own ? 'Add a table first, then charts that read from it.' : 'Nothing has been added here yet.'}</Empty>}
-    <div class="blocks">{tab.blocks.map((b, i) => <div key={b.id} class={`block ${b.w === 'half' ? 'half' : ''} ${design ? 'design' : ''}`}>
+    <div class="blocks">{tab.blocks.map((b, i) => <div key={b.id} class={`block ${b.w === 'half' ? 'half' : ''} ${design ? 'design' : ''}`} data-c={col3(b.bg)}>
       {design && <div class="row tools"><Btn bare icon="up" label="Move up" disabled={!i} onClick={() => mv(i, -1)} /><Btn bare icon="down" label="Move down" disabled={i === tab.blocks.length - 1} onClick={() => mv(i, 1)} />
-        <Seg label="Width" value={b.w} onPick={w => put(i, { w })} options={[['half', 'Half'], ['full', 'Full']]} />{['chart', 'number', 'note'].includes(b.type) && <Btn bare onClick={() => setDlg({ block: b, i })}>Edit</Btn>}<Btn bare bad icon="trash" class="push" label="Remove block" onClick={() => remove(b, i)} /></div>}
+        <Seg label="Width" value={b.w} onPick={w => put(i, { w })} options={[['half', 'Half'], ['full', 'Full']]} />{['chart', 'number', 'note'].includes(b.type) && <Btn bare onClick={() => setDlg({ block: b, i })}>Edit</Btn>}<Menu text="Background" icon="" cls="btn bare" items={['', ...COLORS].map(c => [<Hue c={c} />, () => put(i, { bg: c })])} /><Btn bare bad icon="trash" class="push" label="Remove block" onClick={() => remove(b, i)} /></div>}
       <Block b={b} put={x => design && put(i, x)} /></div>)}</div>
     {dlg === 'settings' && <TabSettings tab={tab} tables={mine} onClose={() => setDlg(null)} />}
     {dlg?.new && <BlockDialog tab={tab} tables={mine} onClose={() => setDlg(null)} onSave={b => save([...tab.blocks, b])} />}

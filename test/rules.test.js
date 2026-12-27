@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { allowed, commit, compile, list } from './fake/rules.js';
 
 const tree = compile(readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8'));
-const as = (uid, email, email_verified = true) => ({ uid, token: { email, email_verified } });
-const boss = as('B', 'boss@x.co'), asha = as('A', 'asha@x.co'), dan = as('D', 'dan@x.co'), rival = as('R', 'rival@y.co'), fake = as('F', 'asha@x.co', false);
+const as = (uid, email) => ({ uid, token: { email } });
+const boss = as('B', 'boss@x.co'), asha = as('A', 'asha@x.co'), dan = as('D', 'dan@x.co'), rival = as('R', 'rival@y.co'), loner = as('F', 'new@x.co');
 const row = (by, x = {}) => ({ c: { a: '1' }, by, made_by: by, made: '2026-01-01', n: 1, log: [], cc: 0, del: false, ...x });
 const T = 'teams/B', tbl = (open, own, owner = 'boss@x.co', shared = false) => ({ name: 't', open, own, owner, shared });
 const base = { [T]: { owner: 'boss@x.co', name: 'X' }, 'teams/R': { owner: 'rival@y.co', name: 'Y' }, 'members/asha@x.co': { team: 'B', email: 'asha@x.co', name: 'Asha', joined: 0 }, 'members/dan@x.co': { team: 'B', email: 'dan@x.co', name: 'Dan', joined: 0 },
@@ -16,8 +16,8 @@ const see = (u, p, wh = []) => list(tree, base, u, p, wh)?.length ?? null, one =
 const can = (u, ...ops) => !!commit(tree, base, u, ops)?.db, rows = t => `${T}/tables/${t}/rows`;
 const edit = (by, x = {}) => ({ 'c.a': '2', log: { _t: 'union', v: [{ at: 1, by, ch: [] }] }, ...x });
 
-test('strangers and unconfirmed emails see nothing', () => {
-  for (const u of [null, fake, rival]) { assert.equal(see(u, rows('all')), null); assert.equal(one(u, T), false); assert.equal(see(u, 'members', [['team', '==', 'B']]), null); }
+test('strangers, and accounts nobody invited, see nothing', () => {
+  for (const u of [null, loner, rival]) { assert.equal(see(u, rows('all')), null); assert.equal(one(u, T), false); assert.equal(see(u, 'members', [['team', '==', 'B']]), null); }
   assert.ok(one(asha, T)); assert.equal(see(asha, 'members', [['team', '==', 'B']]), 2); assert.equal(see(asha, 'members'), null);
 });
 test('three visibility settings', () => {

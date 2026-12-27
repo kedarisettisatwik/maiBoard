@@ -48,7 +48,7 @@ export function parse(c, t, addOption = false) {
   if (c.type === 'select') {
     let o = c.options.find(o => o.label.toLowerCase() === t.toLowerCase());
     if (!o && !addOption) return null;
-    if (!o) c.options.push((o = mkOpt(t, COLORS.find(k => !c.options.some(o => o.color === k)) || 'grey')));
+    if (!o) c.options.push((o = mkOpt(t, 'grey')));
     return o.id;
   }
   if (c.type === 'check') return /^(yes|y|true|1|x|done)$/i.test(t) ? true : /^(no|n|false|0)$/i.test(t) ? '' : null;
@@ -146,7 +146,7 @@ export function groups(t, rows, by, measure, name) {
       out.push({ key: k, label: step === 'month' ? fmt(k, { month: 'short', year: '2-digit' }) : fmt(k), value: val(m.get(k) || []) });
     return out;
   }
-  if (c?.type === 'select') { for (const r of rows) put(opt(c, r.c[by])?.id || '', r); return [...c.options, { id: '', label: 'Not set', color: 'grey' }].filter(o => o.id || m.has('')).map(o => ({ key: o.id, label: o.label, color: o.color, value: val(m.get(o.id) || []) })); }
+  if (c?.type === 'select') { for (const r of rows) put(opt(c, r.c[by])?.id || '', r); return [...c.options, { id: '', label: 'Not set', color: 'grey' }].filter(o => o.id || m.has('')).map(o => ({ key: o.id, label: o.label, color: o.color === 'grey' ? '' : o.color, value: val(m.get(o.id) || []) })); }
   for (const r of rows) put(c ? label(c, r.c[by]) || 'Not set' : name(r.by), r);
   return [...m].map(([k, rs]) => ({ key: k, label: k, value: val(rs) })).sort((a, b) => b.value - a.value);
 }
